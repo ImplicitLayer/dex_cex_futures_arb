@@ -1,6 +1,6 @@
-"""Оценка спреда DEX ↔ фьючерс CEX (без сети, легко тестируется).
+"""Оценка спреда DEX ↔ фьючерс CEX.
 
-Идея из статьи: на пампе цена фьючерса на CEX уходит выше цены токена на DEX.
+На пампе цена фьючерса на CEX уходит выше цены токена на DEX.
 Если bid фьючерса заметно выше цены покупки токена на DEX — можно зашортить фьючерс
 (и, при желании, купить токен на DEX), а закрыть, когда цены сойдутся.
 """
@@ -56,6 +56,7 @@ def evaluate(ticker: Ticker, dex: DexPrice, s: Settings) -> Signal | None:
         notional=notional,
         change24_pct=ticker.change24_pct,
         dex_liquidity_usd=dex.liquidity_usd,
+        dex_volume_usd=dex.volume24_usd,
         costs={
             "dex_impact": impact * notional,
             "dex_fee": dex_fee * notional,

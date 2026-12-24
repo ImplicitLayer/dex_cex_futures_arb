@@ -62,6 +62,7 @@ class Signal:
     change24_pct: float
     dex_liquidity_usd: float
     costs: dict[str, float] = field(default_factory=dict)
+    dex_volume_usd: float = 0.0
 
     @property
     def key(self) -> str:

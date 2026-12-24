@@ -24,7 +24,7 @@ def signal_message(sig: Signal, now: datetime | None = None) -> str:
             "",
             "📗Покупка на DEX (DexScreener)",
             sig.dex_url or "—",
-            f"Цена: {fmt_price(sig.dex_price)} · ликвидность ≈ {sig.dex_liquidity_usd:,.0f}$",
+            f"Цена: {fmt_price(sig.dex_price)} · ликвидность ≈ {sig.dex_liquidity_usd:,.0f}$ · объём 24ч {sig.dex_volume_usd:,.0f}$",
             "",
             f"📕Шорт фьючерса на {name}",
             link,

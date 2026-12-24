@@ -5,7 +5,7 @@ import aiohttp
 from core.config import Settings
 from core.scanner import Scanner, split_multiplier
 from core.strategy import evaluate
-from aggregators.dexscreener import DexScreener
+from aggregators.dexscreener import DexScreener, real_liquidity
 from exchanges.base import ExchangeError
 from exchanges.bingx import BingX
 from exchanges.bybit import Bybit
@@ -71,6 +71,7 @@ class StrategyTests(unittest.TestCase):
         self.assertIn("Шорт фьючерса на Bybit", text)
         self.assertIn("https://www.bybit.com/trade/usdt/FOOUSDT", text)
         self.assertIn("Контракт: MintFoo", text)
+        self.assertIn("объём 24ч 1,000,000$", text)
         self.assertIn("Чистый спред", text)
 
 
@@ -238,6 +239,27 @@ class DexResolveTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await d.resolve("WXYZ"))
         self.assertIsNone(await d.resolve("WXYZ"))
         self.assertEqual(len(calls), 1)
+
+
+class RealLiquidityTests(unittest.TestCase):
+    def test_one_sided_pool_is_dead(self):
+        # CC: 10 млрд токенов по 0.072$ дают «719M$», но USDC в пуле всего 23
+        pair = {"priceUsd": "0.072", "priceNative": "0.072",
+                "liquidity": {"usd": 719e6, "base": 9.99e9, "quote": 23.3}}
+        self.assertLess(real_liquidity(pair), 100)
+
+    def test_balanced_pool(self):
+        pair = {"priceUsd": "2", "priceNative": "2", "liquidity": {"usd": 4e6, "base": 1e6, "quote": 2e6}}
+        self.assertAlmostEqual(real_liquidity(pair), 4e6)
+
+    def test_quote_priced_in_sol(self):
+        # токен 0.5$ = 0.0025 SOL → SOL = 200$; в пуле 10k SOL = 2M$ и 4M токенов = 2M$
+        pair = {"priceUsd": "0.5", "priceNative": "0.0025",
+                "liquidity": {"usd": 4e6, "base": 4e6, "quote": 10_000}}
+        self.assertAlmostEqual(real_liquidity(pair), 4e6)
+
+    def test_without_breakdown_falls_back_to_usd(self):
+        self.assertEqual(real_liquidity({"priceUsd": "1", "liquidity": {"usd": 123}}), 123)
 
 
 class DexPoolChoiceTests(unittest.IsolatedAsyncioTestCase):

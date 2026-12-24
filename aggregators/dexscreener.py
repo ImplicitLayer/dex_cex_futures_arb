@@ -37,6 +37,22 @@ def _f(value, default: float = 0.0) -> float:
         return default
 
 
+def real_liquidity(pair: dict) -> float:
+    """Ликвидность пула, которую реально можно задействовать.
+
+    DexScreener оценивает весь пул по цене токена: 10 млрд монет по 0.07$ = «700M$ ликвидности», даже
+    если USDC в пуле на 23$. Честная оценка — удвоенная меньшая из двух сторон: 2 × min(токен, котируемая).
+    """
+    liq = pair.get("liquidity") or {}
+    usd = _f(liq.get("usd"))
+    price_usd, price_native = _f(pair.get("priceUsd")), _f(pair.get("priceNative"))
+    if "base" not in liq or "quote" not in liq or price_usd <= 0 or price_native <= 0:
+        return usd  # нет разбивки по сторонам пула — остаётся общая оценка DexScreener
+    base_usd = _f(liq.get("base")) * price_usd
+    quote_usd = _f(liq.get("quote")) * price_usd / price_native  # цена котируемого токена в $
+    return 2.0 * min(base_usd, quote_usd)
+
+
 class DexScreener:
     def __init__(
         self,
@@ -128,7 +144,7 @@ class DexScreener:
         for pair in data.get("pairs") or []:
             base = pair.get("baseToken") or {}
             chain = str(pair.get("chainId", ""))
-            liq = _f((pair.get("liquidity") or {}).get("usd"))
+            liq = real_liquidity(pair)
             vol = _f((pair.get("volume") or {}).get("h24"))
             # «Ликвидность» у DexScreener легко завышается (пул с миллиардами токена и парой долларов
             # USDC выглядит как 700M$), поэтому главный критерий — реальный объём торгов за сутки
@@ -171,7 +187,7 @@ class DexScreener:
                 key = (str(pair.get("chainId", "")).lower(), str(base.get("address", "")).lower())
                 token = by_key.get(key)
                 price = _f(pair.get("priceUsd"))
-                liq = _f((pair.get("liquidity") or {}).get("usd"))
+                liq = real_liquidity(pair)
                 if token is None or price <= 0:
                     continue
                 vol = _f((pair.get("volume") or {}).get("h24"))
