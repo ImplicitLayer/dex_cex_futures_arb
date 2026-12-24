@@ -4,7 +4,9 @@
     <option name="autoReloadType" value="ALL" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="4f5dba59-d209-4b5f-9b81-6d192ba21cb8" name="Changes" comment="" />
+    <list default="true" id="4f5dba59-d209-4b5f-9b81-6d192ba21cb8" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -12,6 +14,65 @@
   </component>
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="1.0" />
+      <entry key="MS500" value="1.0" />
+      <entry key="S2" value="1.0" />
+      <entry key="S5" value="1.0000000312319957" />
+      <entry key="S10" value="1.000176725764092" />
+      <entry key="S30" value="1.0561177120145477" />
+      <entry key="S60" value="1.2368917727878022" />
+      <entry key="M2" value="1.4867152892480389" />
+      <entry key="M5" value="1.749738815270296" />
+      <entry key="M10" value="1.8658745955796925" />
+      <entry key="M15" value="1.908454816581717" />
+      <entry key="M30" value="1.953128961149391" />
+      <entry key="H1" value="1.9762832381790598" />
+      <entry key="H2" value="1.9880704621529075" />
+      <entry key="H4" value="1.9940173349358186" />
+      <entry key="D1" value="1.9990003944547499" />
+      <entry key="W1" value="1.9998571379937395" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="0.0" />
+      <entry key="MS500" value="0.0" />
+      <entry key="S2" value="0.0" />
+      <entry key="S5" value="0.0" />
+      <entry key="S10" value="0.0" />
+      <entry key="S30" value="0.0" />
+      <entry key="S60" value="0.0" />
+      <entry key="M2" value="0.0" />
+      <entry key="M5" value="0.0" />
+      <entry key="M10" value="0.0" />
+      <entry key="M15" value="0.0" />
+      <entry key="M30" value="0.0" />
+      <entry key="H1" value="0.0" />
+      <entry key="H2" value="0.0" />
+      <entry key="H4" value="0.0" />
+      <entry key="D1" value="0.0" />
+      <entry key="W1" value="0.0" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="0.07381204133934564" />
+      <entry key="MS500" value="0.5937798330367051" />
+      <entry key="S2" value="0.8778217976095193" />
+      <entry key="S5" value="0.9492105518542154" />
+      <entry key="S10" value="0.9744433091859293" />
+      <entry key="S30" value="1.046632682041761" />
+      <entry key="S60" value="1.2307880063625942" />
+      <entry key="M2" value="1.4827246164084358" />
+      <entry key="M5" value="1.7477470508836985" />
+      <entry key="M10" value="1.8647913678643497" />
+      <entry key="M15" value="1.9077113119381353" />
+      <entry key="M30" value="1.9527460065026099" />
+      <entry key="H1" value="1.9760888576394942" />
+      <entry key="H2" value="1.9879725328855269" />
+      <entry key="H4" value="1.9939681838802554" />
+      <entry key="D1" value="1.9989921765771805" />
+      <entry key="W1" value="1.9998559633717654" />
+    </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
   &quot;customColor&quot;: &quot;&quot;,
@@ -88,7 +149,7 @@
       <workItem from="1797951930752" duration="657000" />
       <workItem from="1797952986304" duration="2147000" />
       <workItem from="1797972949265" duration="1083000" />
-      <workItem from="1797977067903" duration="7731000" />
+      <workItem from="1797977067903" duration="8460000" />
     </task>
     <servers />
   </component>
