@@ -1,0 +1,25 @@
+from __future__ import annotations
+
+import asyncio
+import time
+
+
+class RateLimiter:
+    """Не чаще одного запроса в min_interval секунд."""
+
+    def __init__(self, min_interval: float) -> None:
+        self.min_interval = min_interval
+        self._lock = asyncio.Lock()
+        self._last = 0.0
+
+    async def wait(self) -> None:
+        async with self._lock:
+            delay = self._last + self.min_interval - time.monotonic()
+            if delay > 0:
+                await asyncio.sleep(delay)
+            self._last = time.monotonic()
+
+
+def pct(a: float, b: float) -> float:
+    """На сколько процентов a выше b."""
+    return (a / b - 1.0) * 100.0 if b else 0.0
