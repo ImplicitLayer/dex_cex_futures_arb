@@ -20,7 +20,7 @@ def to_float(value: Any, default: float = 0.0) -> float:
 
 
 class Exchange(ABC):
-    """Биржа с USDT-перпами. Нужны только публичные данные: ключи не требуются."""
+    """An exchange with USDT perpetuals. Only public data is used: no API keys are needed."""
 
     name: str = ""
 
@@ -40,8 +40,8 @@ class Exchange(ABC):
             async with self._session.get(self.base_url + path, params=params) as resp:
                 return await resp.json(content_type=None)
         except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
-            raise ExchangeError(f"{self.name}: сетевая ошибка: {exc}") from exc
+            raise ExchangeError(f"{self.name}: network error: {exc}") from exc
 
     @abstractmethod
     async def get_tickers(self) -> list[Ticker]:
-        """Все USDT-перпы биржи одним запросом."""
+        """All USDT perpetuals of the exchange in one request."""

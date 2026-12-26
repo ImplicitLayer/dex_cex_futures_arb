@@ -5,7 +5,7 @@ import time
 
 
 class RateLimiter:
-    """Не чаще одного запроса в min_interval секунд."""
+    """At most one request per min_interval seconds."""
 
     def __init__(self, min_interval: float) -> None:
         self.min_interval = min_interval
@@ -21,5 +21,5 @@ class RateLimiter:
 
 
 def pct(a: float, b: float) -> float:
-    """На сколько процентов a выше b."""
+    """By how many percent a is above b."""
     return (a / b - 1.0) * 100.0 if b else 0.0

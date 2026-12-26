@@ -1,12 +1,12 @@
-"""DexScreener: сопоставление тикера CEX с токеном на DEX и получение цены/ликвидности.
+"""DexScreener: matches a CEX ticker with a DEX token and fetches its price and liquidity.
 
-Публичный API без ключа: https://api.dexscreener.com
-  /latest/dex/search?q=SYMBOL        — до 30 пар по запросу
-  /latest/dex/tokens/{addr1,addr2}   — пары для списка адресов (до 30 за запрос)
+Public API, no key: https://api.dexscreener.com
+  /latest/dex/search?q=SYMBOL        - up to 30 pairs per query
+  /latest/dex/tokens/{addr1,addr2}   - pairs for a list of addresses (up to 30 per request)
 
-Главный риск — тикеры-двойники: на DEX десятки токенов с символом PEPE. Поэтому берём только
-точное совпадение символа, фильтруем по ликвидности, выбираем пул с максимальной ликвидностью,
-а для критичных монет можно зафиксировать адрес вручную в token_map.json.
+The main risk is look-alike tickers: there are dozens of tokens called PEPE on DEXes. So only an exact
+symbol match is taken, filtered by real liquidity and volume, and the pool with the highest volume is chosen.
+For important coins the address can be pinned manually in token_map.json.
 """
 
 from __future__ import annotations
@@ -37,19 +37,31 @@ def _f(value, default: float = 0.0) -> float:
         return default
 
 
-def real_liquidity(pair: dict) -> float:
-    """Ликвидность пула, которую реально можно задействовать.
+def _positive(value) -> float | None:
+    number = _f(value)
+    return number if number > 0 else None
 
-    DexScreener оценивает весь пул по цене токена: 10 млрд монет по 0.07$ = «700M$ ликвидности», даже
-    если USDC в пуле на 23$. Честная оценка — удвоенная меньшая из двух сторон: 2 × min(токен, котируемая).
+
+def _count(txns) -> int:
+    """Number of trades from {"buys": n, "sells": m}; -1 if there is no data."""
+    if not isinstance(txns, dict):
+        return -1
+    return int(_f(txns.get("buys")) + _f(txns.get("sells")))
+
+
+def real_liquidity(pair: dict) -> float:
+    """Pool liquidity that can really be used.
+
+    DexScreener prices the whole pool at the token price: 10 billion coins at 0.07$ = "700M$ of liquidity",
+    even if the pool holds only 23$ of USDC. A fair estimate is twice the smaller side: 2 x min(token, quote).
     """
     liq = pair.get("liquidity") or {}
     usd = _f(liq.get("usd"))
     price_usd, price_native = _f(pair.get("priceUsd")), _f(pair.get("priceNative"))
     if "base" not in liq or "quote" not in liq or price_usd <= 0 or price_native <= 0:
-        return usd  # нет разбивки по сторонам пула — остаётся общая оценка DexScreener
+        return usd  # no breakdown by pool side: keep the overall DexScreener estimate
     base_usd = _f(liq.get("base")) * price_usd
-    quote_usd = _f(liq.get("quote")) * price_usd / price_native  # цена котируемого токена в $
+    quote_usd = _f(liq.get("quote")) * price_usd / price_native  # price of the quote token in $
     return 2.0 * min(base_usd, quote_usd)
 
 
@@ -60,12 +72,14 @@ class DexScreener:
         allowed_chains: set[str] | None = None,
         manual_map_path: str = "token_map.json",
         min_volume_usd: float = 0.0,
+        ambiguity_ratio: float = 0.0,
     ) -> None:
         self.min_liquidity_usd = min_liquidity_usd
+        self.ambiguity_ratio = ambiguity_ratio
         self.min_volume_usd = min_volume_usd
         self.allowed_chains = {c.lower() for c in (allowed_chains or set())}
         self._session: aiohttp.ClientSession | None = None
-        # search/pairs: ~300 req/min, держим запас
+        # search/pairs: ~300 req/min, keep a margin
         self._limiter = RateLimiter(0.25)
         self._cache: dict[str, tuple[float, DexToken | None]] = {}
         self._manual: dict[str, DexToken] = self._load_manual(manual_map_path)
@@ -83,7 +97,7 @@ class DexScreener:
                 for sym, v in raw.items()
             }
         except (OSError, ValueError, KeyError) as exc:
-            log.warning("Не удалось прочитать %s: %s", path, exc)
+            log.warning("Cannot read %s: %s", path, exc)
             return {}
 
     async def close(self) -> None:
@@ -120,15 +134,15 @@ class DexScreener:
         return item[1] if item else None
 
     async def resolve(self, symbol: str) -> DexToken | None:
-        """Находит токен по символу: точное совпадение, максимальная ликвидность."""
+        """Finds a token by symbol: exact match, pool with the highest volume."""
         symbol = symbol.upper()
         if symbol in self._manual:
             return self._manual[symbol]
         if self.is_cached(symbol):
             return self.get_cached(symbol)
 
-        # DexScreener отвечает 400 на односимвольные и «странные» запросы (например, q=W):
-        # такие тикеры считаем ненайденными и не повторяем запрос целый час
+        # DexScreener answers 400 to single-letter and odd queries (for example q=W):
+        # such tickers are treated as not found and not retried for an hour
         if len(symbol) < 2 or not symbol.isascii():
             self._cache[symbol] = (time.monotonic(), None)
             return None
@@ -136,18 +150,19 @@ class DexScreener:
             data = await self._get(f"/latest/dex/search?q={quote(symbol, safe='')}")
         except aiohttp.ClientResponseError as exc:
             if exc.status in (400, 404):
-                log.info("DexScreener не принимает запрос %s (HTTP %s), пропускаю", symbol, exc.status)
+                log.info("DexScreener rejects the query %s (HTTP %s), skipping", symbol, exc.status)
                 self._cache[symbol] = (time.monotonic(), None)
                 return None
             raise
         best: dict | None = None
+        volumes: dict[tuple[str, str], float] = {}  # (chain, address) -> total turnover of the matching pools
         for pair in data.get("pairs") or []:
             base = pair.get("baseToken") or {}
             chain = str(pair.get("chainId", ""))
             liq = real_liquidity(pair)
             vol = _f((pair.get("volume") or {}).get("h24"))
-            # «Ликвидность» у DexScreener легко завышается (пул с миллиардами токена и парой долларов
-            # USDC выглядит как 700M$), поэтому главный критерий — реальный объём торгов за сутки
+            # DexScreener liquidity is easily inflated (a pool with billions of tokens and a few dollars
+            # of USDC looks like 700M$), so the main criterion is the real 24h trading volume
             if (
                 str(base.get("symbol", "")).upper() != symbol
                 or not self._chain_ok(chain)
@@ -156,8 +171,19 @@ class DexScreener:
                 or _f(pair.get("priceUsd")) <= 0
             ):
                 continue
+            key = (chain.lower(), str(base.get("address", "")).lower())
+            volumes[key] = volumes.get(key, 0.0) + vol
             if best is None or vol > _f((best.get("volume") or {}).get("h24")):
                 best = pair
+
+        # Several different tokens with this ticker and a noticeable volume: unclear which one is on the exchange
+        if best and self.ambiguity_ratio > 0 and len(volumes) > 1:
+            top = max(volumes.values())
+            rivals = sorted(volumes.values(), reverse=True)[1]
+            if rivals >= top * self.ambiguity_ratio:
+                log.info("%s: several different tokens with this ticker on DEX, skipping "
+                         "(pin the right one in token_map.json)", symbol)
+                best = None
 
         token = None
         if best:
@@ -171,7 +197,7 @@ class DexScreener:
         return token
 
     async def prices(self, tokens: list[DexToken]) -> dict[str, DexPrice]:
-        """Актуальные цены пачками по 30 адресов. Ключ результата — адрес токена."""
+        """Current prices in batches of 30 addresses. The result is keyed by token address."""
         result: dict[str, DexPrice] = {}
         by_key = {(t.chain, t.address.lower()): t for t in tokens}
         addresses = sorted({t.address for t in tokens})
@@ -191,8 +217,12 @@ class DexScreener:
                 if token is None or price <= 0:
                     continue
                 vol = _f((pair.get("volume") or {}).get("h24"))
+                changes = pair.get("priceChange") or {}
+                txns_all = pair.get("txns") or {}
+                change, change5 = changes.get("h24"), changes.get("m5")
+                txns, txns5 = txns_all.get("h1"), txns_all.get("m5")
                 prev = result.get(token.address)
-                if prev is None or vol > prev.volume24_usd:  # цена — из самого торгуемого пула
+                if prev is None or vol > prev.volume24_usd:  # the price comes from the most traded pool
                     result[token.address] = DexPrice(
                         chain=token.chain,
                         address=token.address,
@@ -202,5 +232,11 @@ class DexScreener:
                         liquidity_usd=liq,
                         volume24_usd=vol,
                         url=pair.get("url", ""),
+                        change_h24=None if change is None else _f(change),
+                        txns_h1=_count(txns),
+                        change_m5=None if change5 is None else _f(change5),
+                        txns_m5=_count(txns5),
+                        market_cap=_positive(pair.get("marketCap")),
+                        fdv=_positive(pair.get("fdv")),
                     )
         return result

@@ -1,4 +1,4 @@
-"""Bybit V5, линейные USDT-перпы: GET /v5/market/tickers?category=linear (публичный)."""
+"""Bybit V5, linear USDT perpetuals: GET /v5/market/tickers?category=linear (public)."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ class Bybit(Exchange):
         result: list[Ticker] = []
         for d in payload["result"].get("list", []):
             symbol = str(d.get("symbol", ""))
-            # Только бессрочные USDT-контракты (датированные вроде BTC-26DEC25 пропускаем)
+            # Only perpetual USDT contracts (dated ones such as BTC-26DEC25 are skipped)
             if not symbol.endswith("USDT") or "-" in symbol:
                 continue
             bid, ask = to_float(d.get("bid1Price")), to_float(d.get("ask1Price"))
@@ -34,7 +34,7 @@ class Bybit(Exchange):
                     ask=ask,
                     last=to_float(d.get("lastPrice")),
                     volume24=to_float(d.get("turnover24h")),
-                    change24_pct=to_float(d.get("price24hPcnt")) * 100.0,  # доля → %
+                    change24_pct=to_float(d.get("price24hPcnt")) * 100.0,  # fraction -> %
                 )
             )
         return result

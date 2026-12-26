@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class Ticker:
-    """Котировка бессрочного USDT-фьючерса на CEX."""
+    """Quote of a perpetual USDT futures contract on a CEX."""
 
     exchange: str  # bybit | bingx
     symbol: str  # BTCUSDT (Bybit) / BTC-USDT (BingX)
@@ -13,8 +13,8 @@ class Ticker:
     bid: float
     ask: float
     last: float
-    volume24: float  # оборот за 24ч в USDT
-    change24_pct: float  # изменение цены за 24ч, %
+    volume24: float  # 24h turnover in USDT
+    change24_pct: float  # 24h price change, %
 
     @property
     def key(self) -> str:
@@ -23,7 +23,7 @@ class Ticker:
 
 @dataclass(frozen=True)
 class DexToken:
-    """Токен на DEX, сопоставленный с базовой монетой фьючерса."""
+    """A DEX token matched with the base coin of a futures contract."""
 
     symbol: str
     chain: str
@@ -41,11 +41,31 @@ class DexPrice:
     liquidity_usd: float
     volume24_usd: float
     url: str = ""
+    change_h24: float | None = None  # pool price change over 24h, % (None = no data)
+    txns_h1: int = -1  # pool trades in the last hour (-1 = no data)
+    change_m5: float | None = None  # pool price change over 5 minutes, %
+    txns_m5: int = -1  # pool trades in the last 5 minutes
+    market_cap: float | None = None
+    fdv: float | None = None  # fully diluted valuation, used when the market cap is unknown
+
+
+@dataclass(frozen=True)
+class CoinStats:
+    """Results of the previously closed signals for one token."""
+
+    closed: int
+    wins: int
+    draws: int
+    losses: int
+    avg_minutes: float
+    total_pct: float
+    week_pct: float
+    day_pct: float
 
 
 @dataclass
 class Signal:
-    """Возможность: купить токен на DEX и зашортить фьючерс на CEX."""
+    """Opportunity: short the futures on a CEX while it is above the DEX token price (nothing is bought on the DEX)."""
 
     exchange: str
     symbol: str
@@ -55,14 +75,24 @@ class Signal:
     dex_url: str
     dex_price: float
     cex_bid: float
-    spread_pct: float  # (bid фьючерса / цена DEX - 1), %
-    net_pct: float  # чистый спред после издержек, % от номинала
+    cex_ask: float
+    spread_pct: float  # (futures bid / DEX price - 1), %
+    net_pct: float  # net profit after costs, % of the position size
     net_usdt: float
     notional: float
     change24_pct: float
     dex_liquidity_usd: float
     costs: dict[str, float] = field(default_factory=dict)
     dex_volume_usd: float = 0.0
+    dex_change24: float | None = None
+    dex_txns_1h: int = -1
+    futures_move_pct: float | None = None  # futures move over the ORIGIN window, %
+    dex_move_pct: float | None = None  # pool move over 5 minutes, %
+    others: list[str] = field(default_factory=list)  # the same coin on the other exchange
+    is_new: bool = False  # the futures was listed after the bot started
+    market_cap: float | None = None
+    fdv: float | None = None
+    history: CoinStats | None = None  # earlier closed signals for this token
 
     @property
     def key(self) -> str:

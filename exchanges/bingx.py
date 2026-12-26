@@ -1,4 +1,4 @@
-"""BingX Perpetual Swap v2: GET /openApi/swap/v2/quote/ticker (публичный, все контракты)."""
+"""BingX Perpetual Swap v2: GET /openApi/swap/v2/quote/ticker (public, all contracts)."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ class BingX(Exchange):
             if not symbol.endswith("-USDT"):
                 continue
             last = to_float(d.get("lastPrice"))
-            # Если в ответе нет стакана, берём последнюю цену
+            # If the response has no order book, use the last price
             bid = to_float(d.get("bidPrice")) or last
             ask = to_float(d.get("askPrice")) or last
             if bid <= 0 or ask <= 0:
@@ -36,7 +36,7 @@ class BingX(Exchange):
                     ask=ask,
                     last=last,
                     volume24=to_float(d.get("quoteVolume")),
-                    change24_pct=to_float(d.get("priceChangePercent")),  # уже в процентах
+                    change24_pct=to_float(d.get("priceChangePercent")),  # already in percent
                 )
             )
         return result

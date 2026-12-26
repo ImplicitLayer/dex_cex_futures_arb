@@ -13,7 +13,10 @@ log = logging.getLogger("arb")
 
 def build_scanner(s: Settings, notify) -> Scanner:
     exchanges = {name: EXCHANGES[name]() for name in s.exchanges}
-    dex = DexScreener(s.min_dex_liquidity_usd, s.allowed_chains, min_volume_usd=s.min_dex_volume_usd)
+    dex = DexScreener(
+        s.min_dex_liquidity_usd, s.allowed_chains,
+        min_volume_usd=s.min_dex_volume_usd, ambiguity_ratio=s.ambiguity_ratio,
+    )
     return Scanner(s, exchanges, dex, notify)
 
 
@@ -28,13 +31,13 @@ async def run_loop(scanner: Scanner, interval: float) -> None:
     while True:
         try:
             found = await scanner.tick()
-            log.info("Проход завершён, сигналов: %d", found)
+            log.info("Pass finished, signals: %d", found)
             backoff = 0.0
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             backoff = min(backoff * 2 or 5.0, 120.0)
-            log.error("Ошибка прохода: %s (повтор через %.0f c)", exc, interval + backoff)
+            log.error("Pass failed: %s (retry in %.0f s)", exc, interval + backoff)
         await asyncio.sleep(interval + backoff)
 
 
@@ -57,12 +60,12 @@ async def run_telegram(s: Settings) -> None:
 
     bot = Bot(token=s.telegram_bot_token)
     fixed_chat = s.telegram_chat_id
-    # Частая ошибка: в TELEGRAM_CHAT_ID вписан id самого бота (число до двоеточия в токене).
-    # Бот не может писать самому себе, поэтому такое значение игнорируем и ждём /start.
+    # Common mistake: TELEGRAM_CHAT_ID holds the bot's own id (the number before the colon in the token).
+    # A bot cannot write to itself, so such a value is ignored and we wait for /start.
     if fixed_chat and fixed_chat == s.telegram_bot_token.split(":")[0]:
         log.error(
-            "TELEGRAM_CHAT_ID (%s) — это id самого бота, а не ваш. Игнорирую: напишите боту /start, "
-            "он покажет ваш chat id, и впишите его в .env (или оставьте поле пустым).",
+            "TELEGRAM_CHAT_ID (%s) is the bot's own id, not yours. Ignoring it: send /start to the bot, "
+            "it will show your chat id; put it into .env (or leave the field empty).",
             fixed_chat,
         )
         fixed_chat = ""
@@ -75,10 +78,10 @@ async def run_telegram(s: Settings) -> None:
         try:
             try:
                 await bot.send_message(chat_id, text, disable_web_page_preview=True)
-            except TelegramRetryAfter as exc:  # частые сообщения: ждём, сколько просит Telegram
+            except TelegramRetryAfter as exc:  # too many messages: wait as long as Telegram asks
                 await asyncio.sleep(exc.retry_after)
                 await bot.send_message(chat_id, text, disable_web_page_preview=True)
-        except Exception as exc:  # сбой Telegram не должен останавливать сканер
+        except Exception as exc:  # a Telegram failure must not stop the scanner
             log.error("Telegram: %s", exc)
 
     scanner = build_scanner(s, notify)
@@ -99,9 +102,9 @@ async def run_telegram(s: Settings) -> None:
             return
         chat_id = m.chat.id
         await m.answer(
-            "Сканирую фьючерсы на Bybit и BingX. Когда появится возможность зашортить, "
-            "пришлю сообщение по каждой монете на каждом проходе.\n"
-            f"Ваш chat id: {m.chat.id}"
+            "Scanning Bybit and BingX futures. When a short opportunity appears, "
+            "I will send one message per coin and another when it closes.\n"
+            f"Your chat id: {m.chat.id}"
         )
         start_loop()
 
@@ -109,9 +112,9 @@ async def run_telegram(s: Settings) -> None:
     async def on_stop(m: Message) -> None:
         if allowed(m) and task and not task.done():
             task.cancel()
-            await m.answer("Сканер остановлен. /start — запустить снова.")
+            await m.answer("Scanner stopped. Send /start to run it again.")
 
-    if chat_id is not None:  # chat id задан в .env — стартуем сразу
+    if chat_id is not None:  # chat id is set in .env: start right away
         start_loop()
     try:
         await dp.start_polling(bot)
@@ -125,7 +128,7 @@ async def run_telegram(s: Settings) -> None:
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     s = Settings.from_env()
-    log.info("Биржи: %s, номинал: %s USDT", ", ".join(s.exchanges), s.volume_usdt)
+    log.info("Exchanges: %s, position size: %s USDT", ", ".join(s.exchanges), s.volume_usdt)
     await (run_telegram(s) if s.telegram_bot_token else run_console(s))
 
 
